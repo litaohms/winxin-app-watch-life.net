@@ -8,7 +8,7 @@
 **设计文档** - 详细的需求分析、方案对比、使用建议
 
 ### 2. `approval_rules_table.sql`
-**单表方案（推荐）** - 简单直接的单表设计，适合大多数场景
+**单表方案** - 简单直接的单表设计，适合简单场景
 - ✅ 结构简单，易于维护
 - ✅ 查询性能好
 - ✅ 配置直观
@@ -20,6 +20,37 @@
 - ✅ 支持多级审批流程
 - ✅ 更好的扩展性
 - 包含完整的示例数据和查询SQL
+
+### 4. `approval_rules_v2_enhanced.sql` ⭐ **推荐**
+**通用规则引擎方案** - 完全配置驱动的增强版设计
+- ✅ **支持多规则匹配**：一次返回所有符合条件的审批人
+- ✅ **零硬编码**：通用条件匹配引擎，支持所有操作符
+- ✅ **复杂条件组合**：支持 (A AND B) OR (C AND D) 的逻辑
+- 包含完整的示例数据和测试SQL
+
+### 5. `ApprovalRuleEngine.java`
+**Java规则引擎实现** - 通用条件匹配引擎
+- 完全配置驱动，不需要硬编码
+- 支持所有常见操作符（=、>、>=、<、<=、BETWEEN、IN、LIKE等）
+
+### 6. `approval_rule_engine.py`
+**Python规则引擎实现** - 与Java版本功能相同
+
+### 7. `APPROVAL_RULE_ENGINE_GUIDE.md` 📖
+**规则引擎使用指南** - 详细的配置说明和实战案例
+- 快速开始教程
+- 支持的操作符说明
+- 配置示例和实战案例
+- 调试技巧
+
+### 8. `test_approval_rules.sql`
+**测试SQL** - 验证规则匹配的正确性
+
+### 9. `SOLUTION_COMPARISON.md` 📊
+**方案对比文档** - 帮助你选择最适合的方案
+- 三种方案详细对比
+- 适用场景分析
+- 迁移建议
 
 ## 🎯 支持的审批场景
 
@@ -39,39 +70,70 @@
 - 支持多条件组合（部门+金额、类型+金额等）
 - 示例：技术部1000-5000元报销 → 二级主管审批
 
+### 🎯 **多规则匹配（新）** ⭐
+- **一次请求同时匹配多条规则**，返回多个审批人
+- 示例：采购6000元 → 同时匹配3条规则
+  - 规则1：所有采购需要直接上级 ✓
+  - 规则2：≥5000元需要财务 ✓
+  - 规则3：≥50000元需要总经理 ✗
+  - **结果**：直接上级 + 财务（2个审批人）
+
+### 🤖 **自动条件匹配（新）** ⭐
+- **完全配置驱动**，无需在代码中硬编码条件判断
+- 支持12种操作符：=、!=、>、>=、<、<=、BETWEEN、IN、NOT_IN、LIKE、IS_NULL、IS_NOT_NULL
+- 支持复杂逻辑：(A AND B) OR (C AND D)
+- **配置一次，自动生效**
+
 ## 🚀 快速开始
 
 ### 方案选择
 
-**推荐使用单表方案** `approval_rules_table.sql`，除非你需要：
-- 复杂的多条件组合（3个以上条件）
-- 5级以上的审批流程
-- 频繁的规则变更和扩展
+#### ⭐ **推荐：通用规则引擎方案** `approval_rules_v2_enhanced.sql`
+**适用场景**：
+- ✅ 需要一次匹配多条规则，返回多个审批人
+- ✅ 不想在代码中硬编码条件判断逻辑
+- ✅ 需要灵活的条件组合（支持所有操作符）
+- ✅ 规则经常变化，希望通过配置管理
+
+**优势**：
+- 🎯 **零硬编码**：所有条件通过配置，代码无需修改
+- 🚀 **多规则匹配**：自动返回所有符合条件的审批人
+- 🔧 **易于维护**：新增/修改规则只需修改数据库配置
+
+#### 基础方案
+- **单表方案** `approval_rules_table.sql`：简单场景，快速上手
+- **主从表方案** `approval_rules_master_detail.sql`：复杂多级审批流程
 
 ### 安装步骤
 
-1. **执行建表SQL**
+1. **执行建表SQL（推荐使用v2增强版）**
 ```bash
-# 单表方案
-mysql -u root -p your_database < approval_rules_table.sql
+# 推荐：通用规则引擎方案
+mysql -u root -p your_database < approval_rules_v2_enhanced.sql
 
-# 或主从表方案
-mysql -u root -p your_database < approval_rules_master_detail.sql
+# 或基础方案
+mysql -u root -p your_database < approval_rules_table.sql
 ```
 
-2. **查看示例数据**
+2. **查看示例数据并测试**
 ```sql
--- 查看所有规则
-SELECT * FROM approval_rules;
+-- V2增强版：查看所有规则
+SELECT * FROM approval_rule_master;
 
--- 测试查询
-SELECT * FROM approval_rules
-WHERE approval_type = '请假' 
-  AND amount_min < 5 
-  AND amount_max >= 5
-  AND is_active = 1
-ORDER BY priority DESC
-LIMIT 1;
+-- 测试多规则匹配：采购6000元会匹配哪些规则？
+SELECT 
+    m.rule_name,
+    m.priority,
+    a.approver_type
+FROM approval_rule_master m
+INNER JOIN approval_rule_approvers a ON m.id = a.rule_id
+WHERE m.approval_type = '采购'
+  AND m.is_active = 1
+ORDER BY m.priority;
+-- 结果：匹配2条规则（部门主管 + 财务）
+
+-- 或执行测试SQL
+source test_approval_rules.sql
 ```
 
 ## 📊 数据结构
@@ -97,9 +159,94 @@ LIMIT 1;
 
 ## 💡 使用示例
 
-### 场景1：查询请假5天的审批人
+### 场景1：多规则匹配 - 采购6000元 ⭐ 新功能
+
+**需求**：采购6000元需要哪些人审批？
+
+**使用规则引擎（推荐）**：
+```java
+// Java代码
+Map<String, Object> context = new HashMap<>();
+context.put("amount", 6000);
+context.put("user_id", 1001);
+
+List<String> approvers = ruleEngine.getApprovers("采购", context);
+// 返回：["1001"(直接上级), "2001", "2002"(财务人员)]
+```
+
+```python
+# Python代码
+context = {'amount': 6000, 'user_id': 1001}
+approvers = engine.get_approvers('采购', context)
+# 返回：["1001", "2001", "2002"]
+```
+
+**匹配过程**：
+- ✓ 规则1：所有采购需要直接上级 → 返回直接上级
+- ✓ 规则2：金额≥5000需要财务 → 返回财务角色用户
+- ✗ 规则3：金额≥50000需要总经理 → 不匹配
+
+**结果**：自动返回2个规则的审批人（直接上级 + 财务）
+
+---
+
+### 场景2：零硬编码 - 自动条件匹配 ⭐ 新功能
+
+**需求**：新增一个规则"采购≥100000需要董事会审批"
+
+**传统方式**（需要改代码）：
+```java
+// ❌ 需要在代码中添加if-else
+if (amount >= 100000) {
+    approvers.add(getBoardMembers());
+}
+```
+
+**规则引擎方式**（只需配置）：
 ```sql
--- 单表方案
+-- ✅ 只需插入配置，代码无需修改
+INSERT INTO approval_rule_master 
+(rule_code, rule_name, approval_type, rule_group, match_mode, priority) 
+VALUES ('PURCHASE_BOARD', '采购-董事会', '采购', 'PURCHASE_MULTI', 'GROUP', 40);
+
+SET @rule_id = LAST_INSERT_ID();
+
+INSERT INTO approval_rule_conditions 
+(rule_id, condition_seq, field_name, operator, field_value_min, value_type)
+VALUES (@rule_id, 1, 'amount', '>=', '100000', 'NUMBER');
+
+INSERT INTO approval_rule_approvers 
+(rule_id, sequence, approver_type, role_id)
+VALUES (@rule_id, 1, 'ROLE', 5001);
+
+-- 配置完成！代码自动生效，无需重启
+```
+
+---
+
+### 场景3：复杂条件组合
+
+**需求**：(技术部 AND 金额≥5000) OR (产品部 AND 金额≥3000) 需要部门总监
+
+```sql
+INSERT INTO approval_rule_conditions 
+(rule_id, condition_seq, field_name, operator, field_value, value_type, logic_operator, condition_group)
+VALUES 
+-- 组1：技术部 AND 金额≥5000
+(1, 1, 'department_id', '=', '1001', 'NUMBER', 'AND', 1),
+(1, 2, 'amount', '>=', '5000', 'NUMBER', 'OR', 1),
+-- 组2：产品部 AND 金额≥3000
+(1, 3, 'department_id', '=', '1002', 'NUMBER', 'AND', 2),
+(1, 4, 'amount', '>=', '3000', 'NUMBER', 'AND', 2);
+
+-- 引擎自动处理复杂逻辑，无需编写代码！
+```
+
+---
+
+### 场景4：传统单表方案 - 查询请假5天的审批人
+```sql
+-- 单表方案（基础版）
 SELECT * FROM approval_rules
 WHERE approval_type = '请假'
   AND rule_type = 'AMOUNT'
@@ -113,49 +260,40 @@ LIMIT 1;
 -- 说明：需要二级主管审批
 ```
 
-### 场景2：查询技术部3000元报销的审批人
-```sql
-SELECT * FROM approval_rules
-WHERE approval_type = '报销'
-  AND is_active = 1
-  AND (rule_type = 'DEPARTMENT' OR rule_type = 'MIXED')
-  AND department_id = 1001
-  AND (amount_min IS NULL OR amount_min <= 3000)
-  AND (amount_max IS NULL OR amount_max >= 3000)
-ORDER BY priority DESC
-LIMIT 1;
-```
-
-### 场景3：添加新规则
-```sql
-INSERT INTO approval_rules (
-    rule_name, approval_type, rule_type,
-    amount_min, amount_max,
-    approver_type, level_count,
-    priority, remark
-) VALUES (
-    '加班审批', '加班', 'AMOUNT',
-    0, 10,  -- 加班10小时以内
-    'LEVEL_UP', 1,  -- 直接上级
-    10, '加班10小时以内由直接上级审批'
-);
-```
-
 ## 🔍 常见问题
 
-### Q1: 如何处理多条规则匹配的情况？
-A: 使用 `priority` 字段，查询时 `ORDER BY priority DESC` 取优先级最高的规则。
+### Q1: 如何实现多规则匹配？⭐
+A: **V2增强版**支持多规则匹配！设置 `match_mode='GROUP'` 和相同的 `rule_group`，引擎会自动返回所有匹配的规则。
 
-### Q2: 金额范围的边界如何处理？
-A: 建议使用左闭右开区间，或者在条件中明确 `amount_min <= value AND amount_max >= value`。
+**示例**：采购6000元
+- 规则1：所有采购需要上级 ✓
+- 规则2：≥5000元需要财务 ✓
+- **结果**：自动返回2条规则的审批人
 
-### Q3: 如何支持多级审批？
-A: 单表方案适合简单多级（通过level_count实现）；复杂多级建议使用主从表方案。
+### Q2: 如何避免在代码中硬编码条件？⭐
+A: 使用**通用规则引擎**（`ApprovalRuleEngine.java` 或 `approval_rule_engine.py`）
+- 所有条件通过 `approval_rule_conditions` 表配置
+- 支持12种操作符（=、>、>=、<、<=、BETWEEN、IN等）
+- 新增规则只需插入数据库，代码无需修改
 
-### Q4: 如何实现"或"逻辑？
-A: 插入多条规则，每条规则代表一个可能的审批路径，通过priority控制优先级。
+### Q3: 金额范围的边界如何处理？
+A: 建议使用 `operator='BETWEEN'` 和 `field_value_min`、`field_value_max` 字段，或者使用 `>=` 和 `<` 组合。
 
-### Q5: 规则变更后历史审批单如何处理？
+### Q4: 如何支持多级审批？
+A: 
+- **简单多级**：使用 `level_count` 字段（如：1级上级、2级上级）
+- **复杂多级**：使用 `sequence` 字段配置审批顺序（第1级、第2级、第3级）
+
+### Q5: 如何实现复杂条件组合，如 (A AND B) OR (C AND D)？
+A: 使用 `condition_group` 字段：
+- 同组内条件用 `logic_operator` 连接（AND/OR）
+- 不同组之间默认OR连接
+- 详见 `APPROVAL_RULE_ENGINE_GUIDE.md`
+
+### Q6: 传统方案如何处理多条规则匹配？
+A: 使用 `priority` 字段，查询时 `ORDER BY priority DESC LIMIT 1` 取优先级最高的规则。
+
+### Q7: 规则变更后历史审批单如何处理？
 A: 建议在审批单表中保存当时的规则快照（rule_id + rule_snapshot），而不是实时查询。
 
 ## 📝 最佳实践
