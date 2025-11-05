@@ -1,6 +1,35 @@
 # 审批规则设计 - 完整文档索引
 
-## 🚀 快速开始
+## 🌟 Oracle + Java + Vue 生产级方案（新增）
+
+**专为 Oracle + Java + Vue 技术栈设计，支持高并发场景（10000+ QPS）**
+
+| 快速导航 | 说明 |
+|---------|------|
+| **[📖 完整方案总览](ORACLE_JAVA_VUE_README.md)** | ⭐⭐⭐⭐⭐ 必读！包含架构、部署、使用 |
+| **[🚀 部署指南](ORACLE_DEPLOYMENT_GUIDE.md)** | 从安装到上线的完整步骤 |
+| **[⚡ 高并发优化](HIGH_CONCURRENCY_OPTIMIZATION.md)** | 10000+ QPS性能保证方案 |
+
+**核心文件**：
+- [oracle_approval_rules.sql](oracle_approval_rules.sql) - Oracle建表脚本
+- [ApprovalRuleEngineOptimized.java](ApprovalRuleEngineOptimized.java) - 高并发优化引擎
+- [application-oracle.yml](application-oracle.yml) - 完整配置文件
+
+**快速启动**：
+```bash
+# 1. Oracle建表
+sqlplus approval_user/password@ORCL @oracle_approval_rules.sql
+
+# 2. 编译打包
+mvn clean package -f pom_oracle.xml
+
+# 3. 启动应用
+java -Xms4g -Xmx8g -jar approval-rule-engine.jar
+```
+
+---
+
+## 🚀 MySQL方案（原有方案）
 
 **推荐方案**：V2通用规则引擎（支持多规则匹配 + 零硬编码）
 
