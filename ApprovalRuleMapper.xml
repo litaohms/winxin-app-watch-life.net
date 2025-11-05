@@ -1,0 +1,349 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" 
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.example.approval.mapper.ApprovalRuleMapper">
+
+    <!-- ==================== 结果映射 ==================== -->
+    
+    <!-- 规则主表结果映射 -->
+    <resultMap id="RuleMasterMap" type="com.example.approval.entity.ApprovalRuleMaster">
+        <id property="id" column="id"/>
+        <result property="ruleCode" column="rule_code"/>
+        <result property="ruleName" column="rule_name"/>
+        <result property="approvalType" column="approval_type"/>
+        <result property="ruleGroup" column="rule_group"/>
+        <result property="matchMode" column="match_mode"/>
+        <result property="priority" column="priority"/>
+        <result property="isActive" column="is_active"/>
+        <result property="description" column="description"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdTime" column="created_time"/>
+        <result property="updatedBy" column="updated_by"/>
+        <result property="updatedTime" column="updated_time"/>
+    </resultMap>
+
+    <!-- 条件表结果映射 -->
+    <resultMap id="ConditionMap" type="com.example.approval.entity.ApprovalRuleCondition">
+        <id property="id" column="id"/>
+        <result property="ruleId" column="rule_id"/>
+        <result property="conditionSeq" column="condition_seq"/>
+        <result property="fieldName" column="field_name"/>
+        <result property="operator" column="operator"/>
+        <result property="fieldValue" column="field_value"/>
+        <result property="fieldValueMin" column="field_value_min"/>
+        <result property="fieldValueMax" column="field_value_max"/>
+        <result property="valueType" column="value_type"/>
+        <result property="logicOperator" column="logic_operator"/>
+        <result property="conditionGroup" column="condition_group"/>
+    </resultMap>
+
+    <!-- 审批人表结果映射 -->
+    <resultMap id="ApproverMap" type="com.example.approval.entity.ApprovalRuleApprover">
+        <id property="id" column="id"/>
+        <result property="ruleId" column="rule_id"/>
+        <result property="sequence" column="sequence"/>
+        <result property="approverType" column="approver_type"/>
+        <result property="levelCount" column="level_count"/>
+        <result property="approverIds" column="approver_ids"/>
+        <result property="roleId" column="role_id"/>
+        <result property="dynamicRule" column="dynamic_rule"/>
+        <result property="approvalStrategy" column="approval_strategy"/>
+        <result property="isRequired" column="is_required"/>
+    </resultMap>
+
+    <!-- 完整规则结果映射（包含条件和审批人） -->
+    <resultMap id="CompleteRuleMap" type="com.example.approval.entity.ApprovalRuleMaster" extends="RuleMasterMap">
+        <collection property="conditions" ofType="com.example.approval.entity.ApprovalRuleCondition">
+            <id property="id" column="condition_id"/>
+            <result property="ruleId" column="rule_id"/>
+            <result property="conditionSeq" column="condition_seq"/>
+            <result property="fieldName" column="field_name"/>
+            <result property="operator" column="operator"/>
+            <result property="fieldValue" column="field_value"/>
+            <result property="fieldValueMin" column="field_value_min"/>
+            <result property="fieldValueMax" column="field_value_max"/>
+            <result property="valueType" column="value_type"/>
+            <result property="logicOperator" column="logic_operator"/>
+            <result property="conditionGroup" column="condition_group"/>
+        </collection>
+        <collection property="approvers" ofType="com.example.approval.entity.ApprovalRuleApprover">
+            <id property="id" column="approver_id"/>
+            <result property="ruleId" column="rule_id"/>
+            <result property="sequence" column="sequence"/>
+            <result property="approverType" column="approver_type"/>
+            <result property="levelCount" column="level_count"/>
+            <result property="approverIds" column="approver_ids"/>
+            <result property="roleId" column="role_id"/>
+            <result property="dynamicRule" column="dynamic_rule"/>
+            <result property="approvalStrategy" column="approval_strategy"/>
+            <result property="isRequired" column="is_required"/>
+        </collection>
+    </resultMap>
+
+    <!-- ==================== 查询语句 ==================== -->
+
+    <!-- 根据审批类型查询启用的规则 -->
+    <select id="findActiveRulesByType" resultMap="RuleMasterMap">
+        SELECT 
+            id, rule_code, rule_name, approval_type, rule_group,
+            match_mode, priority, is_active, description
+        FROM approval_rule_master
+        WHERE approval_type = #{approvalType}
+          AND is_active = 1
+        ORDER BY priority DESC, id ASC
+    </select>
+
+    <!-- 根据规则ID查询条件 -->
+    <select id="findConditionsByRuleId" resultMap="ConditionMap">
+        SELECT 
+            id, rule_id, condition_seq, field_name, operator,
+            field_value, field_value_min, field_value_max,
+            value_type, logic_operator, condition_group
+        FROM approval_rule_conditions
+        WHERE rule_id = #{ruleId}
+        ORDER BY condition_seq ASC
+    </select>
+
+    <!-- 根据规则ID查询审批人 -->
+    <select id="findApproversByRuleId" resultMap="ApproverMap">
+        SELECT 
+            id, rule_id, sequence, approver_type, level_count,
+            approver_ids, role_id, dynamic_rule,
+            approval_strategy, is_required
+        FROM approval_rule_approvers
+        WHERE rule_id = #{ruleId}
+        ORDER BY sequence ASC
+    </select>
+
+    <!-- 查询完整规则（包含条件和审批人） -->
+    <select id="findCompleteRulesByType" resultMap="CompleteRuleMap">
+        SELECT 
+            m.id, m.rule_code, m.rule_name, m.approval_type, m.rule_group,
+            m.match_mode, m.priority, m.is_active, m.description,
+            c.id as condition_id, c.condition_seq, c.field_name, c.operator,
+            c.field_value, c.field_value_min, c.field_value_max,
+            c.value_type, c.logic_operator, c.condition_group,
+            a.id as approver_id, a.sequence, a.approver_type, a.level_count,
+            a.approver_ids, a.role_id, a.dynamic_rule,
+            a.approval_strategy, a.is_required
+        FROM approval_rule_master m
+        LEFT JOIN approval_rule_conditions c ON m.id = c.rule_id
+        LEFT JOIN approval_rule_approvers a ON m.id = a.rule_id
+        WHERE m.approval_type = #{approvalType}
+          AND m.is_active = 1
+        ORDER BY m.priority DESC, m.id ASC, c.condition_seq ASC, a.sequence ASC
+    </select>
+
+    <!-- 根据规则编码查询规则 -->
+    <select id="findByRuleCode" resultMap="RuleMasterMap">
+        SELECT 
+            id, rule_code, rule_name, approval_type, rule_group,
+            match_mode, priority, is_active, description,
+            created_by, created_time, updated_by, updated_time
+        FROM approval_rule_master
+        WHERE rule_code = #{ruleCode}
+    </select>
+
+    <!-- 查询所有审批类型 -->
+    <select id="findAllApprovalTypes" resultType="string">
+        SELECT DISTINCT approval_type
+        FROM approval_rule_master
+        WHERE is_active = 1
+        ORDER BY approval_type
+    </select>
+
+    <!-- 根据规则组查询规则 -->
+    <select id="findByRuleGroup" resultMap="RuleMasterMap">
+        SELECT 
+            id, rule_code, rule_name, approval_type, rule_group,
+            match_mode, priority, is_active, description
+        FROM approval_rule_master
+        WHERE rule_group = #{ruleGroup}
+          AND is_active = 1
+        ORDER BY priority DESC
+    </select>
+
+    <!-- 分页查询规则 -->
+    <select id="findRulesWithPagination" resultMap="RuleMasterMap">
+        SELECT 
+            id, rule_code, rule_name, approval_type, rule_group,
+            match_mode, priority, is_active, description,
+            created_by, created_time, updated_by, updated_time
+        FROM approval_rule_master
+        <where>
+            <if test="approvalType != null and approvalType != ''">
+                AND approval_type = #{approvalType}
+            </if>
+            <if test="ruleGroup != null and ruleGroup != ''">
+                AND rule_group = #{ruleGroup}
+            </if>
+            <if test="isActive != null">
+                AND is_active = #{isActive}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (rule_code LIKE CONCAT('%', #{keyword}, '%')
+                  OR rule_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY priority DESC, created_time DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 统计规则数量 -->
+    <select id="countRules" resultType="int">
+        SELECT COUNT(*)
+        FROM approval_rule_master
+        <where>
+            <if test="approvalType != null and approvalType != ''">
+                AND approval_type = #{approvalType}
+            </if>
+            <if test="ruleGroup != null and ruleGroup != ''">
+                AND rule_group = #{ruleGroup}
+            </if>
+            <if test="isActive != null">
+                AND is_active = #{isActive}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (rule_code LIKE CONCAT('%', #{keyword}, '%')
+                  OR rule_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+    </select>
+
+    <!-- ==================== 插入语句 ==================== -->
+
+    <!-- 插入规则主表 -->
+    <insert id="insertRuleMaster" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO approval_rule_master (
+            rule_code, rule_name, approval_type, rule_group,
+            match_mode, priority, is_active, description,
+            created_by, created_time
+        ) VALUES (
+            #{ruleCode}, #{ruleName}, #{approvalType}, #{ruleGroup},
+            #{matchMode}, #{priority}, #{isActive}, #{description},
+            #{createdBy}, NOW()
+        )
+    </insert>
+
+    <!-- 批量插入条件 -->
+    <insert id="batchInsertConditions">
+        INSERT INTO approval_rule_conditions (
+            rule_id, condition_seq, field_name, operator,
+            field_value, field_value_min, field_value_max,
+            value_type, logic_operator, condition_group
+        ) VALUES
+        <foreach collection="conditions" item="item" separator=",">
+            (
+                #{item.ruleId}, #{item.conditionSeq}, #{item.fieldName}, #{item.operator},
+                #{item.fieldValue}, #{item.fieldValueMin}, #{item.fieldValueMax},
+                #{item.valueType}, #{item.logicOperator}, #{item.conditionGroup}
+            )
+        </foreach>
+    </insert>
+
+    <!-- 批量插入审批人 -->
+    <insert id="batchInsertApprovers">
+        INSERT INTO approval_rule_approvers (
+            rule_id, sequence, approver_type, level_count,
+            approver_ids, role_id, dynamic_rule,
+            approval_strategy, is_required
+        ) VALUES
+        <foreach collection="approvers" item="item" separator=",">
+            (
+                #{item.ruleId}, #{item.sequence}, #{item.approverType}, #{item.levelCount},
+                #{item.approverIds}, #{item.roleId}, #{item.dynamicRule},
+                #{item.approvalStrategy}, #{item.isRequired}
+            )
+        </foreach>
+    </insert>
+
+    <!-- ==================== 更新语句 ==================== -->
+
+    <!-- 更新规则主表 -->
+    <update id="updateRuleMaster">
+        UPDATE approval_rule_master
+        <set>
+            <if test="ruleName != null">rule_name = #{ruleName},</if>
+            <if test="approvalType != null">approval_type = #{approvalType},</if>
+            <if test="ruleGroup != null">rule_group = #{ruleGroup},</if>
+            <if test="matchMode != null">match_mode = #{matchMode},</if>
+            <if test="priority != null">priority = #{priority},</if>
+            <if test="isActive != null">is_active = #{isActive},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            updated_time = NOW()
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <!-- 启用/禁用规则 -->
+    <update id="updateRuleStatus">
+        UPDATE approval_rule_master
+        SET is_active = #{isActive},
+            updated_by = #{updatedBy},
+            updated_time = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <!-- ==================== 删除语句 ==================== -->
+
+    <!-- 删除规则（会级联删除条件和审批人） -->
+    <delete id="deleteRule">
+        DELETE FROM approval_rule_master
+        WHERE id = #{id}
+    </delete>
+
+    <!-- 删除规则的所有条件 -->
+    <delete id="deleteConditionsByRuleId">
+        DELETE FROM approval_rule_conditions
+        WHERE rule_id = #{ruleId}
+    </delete>
+
+    <!-- 删除规则的所有审批人 -->
+    <delete id="deleteApproversByRuleId">
+        DELETE FROM approval_rule_approvers
+        WHERE rule_id = #{ruleId}
+    </delete>
+
+    <!-- ==================== 规则冲突检测 ==================== -->
+
+    <!-- 检测是否存在冲突的规则 -->
+    <select id="findConflictRules" resultMap="RuleMasterMap">
+        SELECT DISTINCT m.*
+        FROM approval_rule_master m
+        INNER JOIN approval_rule_conditions c ON m.id = c.rule_id
+        WHERE m.approval_type = #{approvalType}
+          AND m.is_active = 1
+          AND m.id != #{excludeRuleId}
+          AND m.match_mode = 'FIRST'
+          AND c.field_name = #{fieldName}
+          AND c.operator = #{operator}
+        ORDER BY m.priority DESC
+    </select>
+
+    <!-- ==================== 统计查询 ==================== -->
+
+    <!-- 按审批类型统计规则数量 -->
+    <select id="countRulesByType" resultType="map">
+        SELECT 
+            approval_type AS approvalType,
+            COUNT(*) AS ruleCount,
+            SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS activeCount
+        FROM approval_rule_master
+        GROUP BY approval_type
+        ORDER BY ruleCount DESC
+    </select>
+
+    <!-- 查询最近创建的规则 -->
+    <select id="findRecentRules" resultMap="RuleMasterMap">
+        SELECT 
+            id, rule_code, rule_name, approval_type, rule_group,
+            match_mode, priority, is_active, description,
+            created_by, created_time
+        FROM approval_rule_master
+        ORDER BY created_time DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

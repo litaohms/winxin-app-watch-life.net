@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" 
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.example.approval.mapper.ApprovalRuleMapper">
+
+    <!-- ==================== 结果映射 ==================== -->
+    
+    <resultMap id="RuleMasterMap" type="com.example.approval.entity.ApprovalRuleMaster">
+        <id property="id" column="id"/>
+        <result property="ruleCode" column="rule_code"/>
+        <result property="ruleName" column="rule_name"/>
+        <result property="approvalType" column="approval_type"/>
+        <result property="ruleGroup" column="rule_group"/>
+        <result property="matchMode" column="match_mode"/>
+        <result property="priority" column="priority"/>
+        <result property="version" column="version"/>
+        <result property="versionStatus" column="version_status"/>
+        <result property="isActive" column="is_active"/>
+        <result property="effectiveStartDate" column="effective_start_date"/>
+        <result property="effectiveEndDate" column="effective_end_date"/>
+    </resultMap>
+
+    <resultMap id="ConditionMap" type="com.example.approval.entity.ApprovalRuleCondition">
+        <id property="id" column="id"/>
+        <result property="ruleId" column="rule_id"/>
+        <result property="conditionSeq" column="condition_seq"/>
+        <result property="fieldName" column="field_name"/>
+        <result property="operator" column="operator"/>
+        <result property="fieldValue" column="field_value"/>
+        <result property="fieldValueMin" column="field_value_min"/>
+        <result property="fieldValueMax" column="field_value_max"/>
+        <result property="valueType" column="value_type"/>
+        <result property="logicOperator" column="logic_operator"/>
+        <result property="conditionGroup" column="condition_group"/>
+    </resultMap>
+
+    <resultMap id="ApproverMap" type="com.example.approval.entity.ApprovalRuleApprover">
+        <id property="id" column="id"/>
+        <result property="ruleId" column="rule_id"/>
+        <result property="sequence" column="sequence"/>
+        <result property="approverType" column="approver_type"/>
+        <result property="levelCount" column="level_count"/>
+        <result property="approverIds" column="approver_ids"/>
+        <result property="roleId" column="role_id"/>
+        <result property="approvalStrategy" column="approval_strategy"/>
+        <result property="isRequired" column="is_required"/>
+    </resultMap>
+
+    <!-- ==================== 核心查询（高性能优化） ==================== -->
+
+    <!-- 查询生效规则 - 使用视图优化 -->
+    <select id="findActiveRulesByType" resultMap="RuleMasterMap">
+        SELECT /*+ INDEX(m idx_arm_approval_type) */
+            id, rule_code, rule_name, approval_type, rule_group,
+            match_mode, priority, version, version_status, is_active,
+            effective_start_date, effective_end_date
+        FROM v_active_rules
+        WHERE approval_type = #{approvalType}
+        ORDER BY priority DESC, id ASC
+    </select>
+
+    <!-- 批量查询规则条件 - 使用IN优化 -->
+    <select id="findConditionsByRuleIds" resultMap="ConditionMap">
+        SELECT /*+ INDEX(c idx_arc_rule_id) */
+            id, rule_id, condition_seq, field_name, operator,
+            field_value, field_value_min, field_value_max,
+            value_type, logic_operator, condition_group
+        FROM approval_rule_conditions
+        WHERE rule_id IN
+        <foreach collection="ruleIds" item="ruleId" open="(" separator="," close=")">
+            #{ruleId}
+        </foreach>
+        ORDER BY rule_id, condition_seq ASC
+    </select>
+
+    <!-- 单个规则条件查询 -->
+    <select id="findConditionsByRuleId" resultMap="ConditionMap">
+        SELECT /*+ INDEX(c idx_arc_rule_id) */
+            id, rule_id, condition_seq, field_name, operator,
+            field_value, field_value_min, field_value_max,
+            value_type, logic_operator, condition_group
+        FROM approval_rule_conditions
+        WHERE rule_id = #{ruleId}
+        ORDER BY condition_seq ASC
+    </select>
+
+    <!-- 查询审批人 -->
+    <select id="findApproversByRuleId" resultMap="ApproverMap">
+        SELECT /*+ INDEX(a idx_ara_rule_id) */
+            id, rule_id, sequence, approver_type, level_count,
+            approver_ids, role_id, approval_strategy, is_required
+        FROM approval_rule_approvers
+        WHERE rule_id = #{ruleId}
+        ORDER BY sequence ASC
+    </select>
+
+    <!-- 查询所有审批类型 -->
+    <select id="findAllApprovalTypes" resultType="string">
+        SELECT DISTINCT approval_type
+        FROM approval_rule_master
+        WHERE is_active = 1
+        ORDER BY approval_type
+    </select>
+
+    <!-- 根据ID查询规则 -->
+    <select id="findById" resultMap="RuleMasterMap">
+        SELECT * FROM approval_rule_master WHERE id = #{id}
+    </select>
+
+    <!-- 根据规则编码和版本查询 -->
+    <select id="findByRuleCodeAndVersion" resultMap="RuleMasterMap">
+        SELECT * FROM approval_rule_master
+        WHERE rule_code = #{ruleCode} AND version = #{version}
+    </select>
+
+    <!-- 获取规则的最大版本号 -->
+    <select id="findMaxVersion" resultType="int">
+        SELECT NVL(MAX(version), 0) FROM approval_rule_master
+        WHERE rule_code = #{ruleCode}
+    </select>
+
+    <!-- 时间旅行查询 - 查询指定日期生效的规则 -->
+    <select id="findActiveRulesAtDate" resultMap="RuleMasterMap">
+        SELECT * FROM approval_rule_master
+        WHERE approval_type = #{approvalType}
+          AND version_status = 'ACTIVE'
+          AND is_active = 1
+          AND (effective_start_date IS NULL OR effective_start_date &lt;= #{targetDate})
+          AND (effective_end_date IS NULL OR effective_end_date &gt;= #{targetDate})
+        ORDER BY priority DESC
+    </select>
+
+    <!-- ==================== 插入操作 ==================== -->
+
+    <!-- 插入规则主表 -->
+    <insert id="insertRuleMaster" parameterType="com.example.approval.entity.ApprovalRuleMaster">
+        <selectKey keyProperty="id" order="BEFORE" resultType="long">
+            SELECT seq_approval_rule_master.NEXTVAL FROM dual
+        </selectKey>
+        INSERT INTO approval_rule_master (
+            id, rule_code, rule_name, approval_type, rule_group,
+            match_mode, priority, version, parent_version_id, version_status,
+            effective_start_date, effective_end_date, is_active, description,
+            created_by, created_time
+        ) VALUES (
+            #{id}, #{ruleCode}, #{ruleName}, #{approvalType}, #{ruleGroup},
+            #{matchMode}, #{priority}, #{version}, #{parentVersionId}, #{versionStatus},
+            #{effectiveStartDate}, #{effectiveEndDate}, #{isActive}, #{description},
+            #{createdBy}, SYSTIMESTAMP
+        )
+    </insert>
+
+    <!-- 批量插入条件 - Oracle方式 -->
+    <insert id="batchInsertConditions">
+        INSERT ALL
+        <foreach collection="conditions" item="item">
+            INTO approval_rule_conditions (
+                rule_id, condition_seq, field_name, operator,
+                field_value, field_value_min, field_value_max,
+                value_type, logic_operator, condition_group
+            ) VALUES (
+                #{item.ruleId}, #{item.conditionSeq}, #{item.fieldName}, #{item.operator},
+                #{item.fieldValue}, #{item.fieldValueMin}, #{item.fieldValueMax},
+                #{item.valueType}, #{item.logicOperator}, #{item.conditionGroup}
+            )
+        </foreach>
+        SELECT 1 FROM dual
+    </insert>
+
+    <!-- 批量插入审批人 - Oracle方式 -->
+    <insert id="batchInsertApprovers">
+        INSERT ALL
+        <foreach collection="approvers" item="item">
+            INTO approval_rule_approvers (
+                rule_id, sequence, approver_type, level_count,
+                approver_ids, role_id, approval_strategy, is_required
+            ) VALUES (
+                #{item.ruleId}, #{item.sequence}, #{item.approverType}, #{item.levelCount},
+                #{item.approverIds}, #{item.roleId}, #{item.approvalStrategy}, #{item.isRequired}
+            )
+        </foreach>
+        SELECT 1 FROM dual
+    </insert>
+
+    <!-- ==================== 更新操作 ==================== -->
+
+    <!-- 更新规则主表 -->
+    <update id="updateRuleMaster" parameterType="com.example.approval.entity.ApprovalRuleMaster">
+        UPDATE approval_rule_master
+        <set>
+            <if test="ruleName != null">rule_name = #{ruleName},</if>
+            <if test="approvalType != null">approval_type = #{approvalType},</if>
+            <if test="ruleGroup != null">rule_group = #{ruleGroup},</if>
+            <if test="matchMode != null">match_mode = #{matchMode},</if>
+            <if test="priority != null">priority = #{priority},</if>
+            <if test="isActive != null">is_active = #{isActive},</if>
+            <if test="versionStatus != null">version_status = #{versionStatus},</if>
+            <if test="effectiveStartDate != null">effective_start_date = #{effectiveStartDate},</if>
+            <if test="effectiveEndDate != null">effective_end_date = #{effectiveEndDate},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="updatedBy != null">updated_by = #{updatedBy},</if>
+            updated_time = SYSTIMESTAMP
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <!-- ==================== 删除操作 ==================== -->
+
+    <!-- 删除规则（会级联删除条件和审批人） -->
+    <delete id="deleteRule">
+        DELETE FROM approval_rule_master WHERE id = #{id}
+    </delete>
+
+    <!-- 删除规则条件 -->
+    <delete id="deleteConditionsByRuleId">
+        DELETE FROM approval_rule_conditions WHERE rule_id = #{ruleId}
+    </delete>
+
+    <!-- 删除审批人 -->
+    <delete id="deleteApproversByRuleId">
+        DELETE FROM approval_rule_approvers WHERE rule_id = #{ruleId}
+    </delete>
+
+    <!-- ==================== 统计查询 ==================== -->
+
+    <!-- 按类型统计规则数量 -->
+    <select id="countRulesByType" resultType="map">
+        SELECT 
+            approval_type AS "approvalType",
+            COUNT(*) AS "ruleCount",
+            SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS "activeCount"
+        FROM approval_rule_master
+        GROUP BY approval_type
+        ORDER BY COUNT(*) DESC
+    </select>
+
+    <!-- 查询最近创建的规则 -->
+    <select id="findRecentRules" resultMap="RuleMasterMap">
+        SELECT * FROM (
+            SELECT * FROM approval_rule_master
+            ORDER BY created_time DESC
+        ) WHERE ROWNUM &lt;= #{limit}
+    </select>
+
+    <!-- ==================== 版本管理 ==================== -->
+
+    <!-- 查询规则的所有版本 -->
+    <select id="findAllVersionsByRuleCode" resultMap="RuleMasterMap">
+        SELECT * FROM approval_rule_master
+        WHERE rule_code = #{ruleCode}
+        ORDER BY version DESC
+    </select>
+
+    <!-- 查询当前生效版本 -->
+    <select id="findActiveVersionByRuleCode" resultMap="RuleMasterMap">
+        SELECT * FROM approval_rule_master
+        WHERE rule_code = #{ruleCode}
+          AND version_status = 'ACTIVE'
+          AND (effective_start_date IS NULL OR effective_start_date &lt;= TRUNC(SYSDATE))
+          AND (effective_end_date IS NULL OR effective_end_date &gt;= TRUNC(SYSDATE))
+        ORDER BY version DESC
+        FETCH FIRST 1 ROWS ONLY
+    </select>
+
+    <!-- 查询即将生效的规则 -->
+    <select id="findUpcomingRules" resultMap="RuleMasterMap">
+        SELECT * FROM approval_rule_master
+        WHERE version_status = 'ACTIVE'
+          AND effective_start_date BETWEEN #{startDate} AND #{endDate}
+        ORDER BY effective_start_date
+    </select>
+
+    <!-- 查询即将失效的规则 -->
+    <select id="findExpiringRules" resultMap="RuleMasterMap">
+        SELECT * FROM approval_rule_master
+        WHERE version_status = 'ACTIVE'
+          AND effective_end_date BETWEEN #{startDate} AND #{endDate}
+        ORDER BY effective_end_date
+    </select>
+
+    <!-- 归档过期版本 -->
+    <update id="archiveExpiredVersions">
+        UPDATE approval_rule_master
+        SET version_status = 'ARCHIVED'
+        WHERE version_status = 'EXPIRED'
+          AND effective_end_date &lt; #{cutoffDate}
+    </update>
+
+    <!-- ==================== 快照管理 ==================== -->
+
+    <!-- 插入快照 -->
+    <insert id="insertSnapshot" parameterType="com.example.approval.entity.RuleSnapshot">
+        <selectKey keyProperty="id" order="BEFORE" resultType="long">
+            SELECT seq_approval_rule_snapshot.NEXTVAL FROM dual
+        </selectKey>
+        INSERT INTO approval_rule_snapshots (
+            id, rule_id, rule_code, version, snapshot_data, snapshot_reason
+        ) VALUES (
+            #{id}, #{ruleId}, #{ruleCode}, #{version}, #{snapshotData}, #{snapshotReason}
+        )
+    </insert>
+
+    <!-- 查询快照 -->
+    <select id="findSnapshotById" resultType="com.example.approval.entity.RuleSnapshot">
+        SELECT * FROM approval_rule_snapshots WHERE id = #{id}
+    </select>
+
+    <!-- ==================== 性能监控SQL ==================== -->
+
+    <!-- 查询慢查询规则 -->
+    <select id="findSlowQueries" resultType="map">
+        SELECT 
+            approval_type,
+            COUNT(*) as query_count,
+            AVG(response_time) as avg_time,
+            MAX(response_time) as max_time
+        FROM approval_query_log
+        WHERE query_time &gt;= SYSDATE - 1
+          AND response_time &gt; 100
+        GROUP BY approval_type
+        ORDER BY AVG(response_time) DESC
+    </select>
+
+</mapper>

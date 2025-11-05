@@ -1,0 +1,219 @@
+# ============================================
+# Spring Boot配置文件 - Oracle + 高并发优化
+# ============================================
+
+server:
+  port: 8080
+  tomcat:
+    # Tomcat线程池配置
+    threads:
+      max: 200              # 最大线程数
+      min-spare: 50         # 最小空闲线程数
+    max-connections: 10000  # 最大连接数
+    accept-count: 1000      # 等待队列长度
+    connection-timeout: 20000  # 连接超时 20秒
+
+spring:
+  application:
+    name: approval-rule-engine
+  
+  # ==================== 数据源配置 - Druid ====================
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: oracle.jdbc.OracleDriver
+    url: jdbc:oracle:thin:@//localhost:1521/ORCL
+    username: approval_user
+    password: your_password
+    
+    druid:
+      # 初始化连接数
+      initial-size: 10
+      # 最小空闲连接数
+      min-idle: 20
+      # 最大活跃连接数（高并发场景建议50-100）
+      max-active: 100
+      # 获取连接等待超时时间（毫秒）
+      max-wait: 60000
+      # 配置间隔多久进行一次检测，检测需要关闭的空闲连接（毫秒）
+      time-between-eviction-runs-millis: 60000
+      # 配置一个连接在池中最小生存的时间（毫秒）
+      min-evictable-idle-time-millis: 300000
+      # 配置一个连接在池中最大生存的时间（毫秒）
+      max-evictable-idle-time-millis: 900000
+      # 用来检测连接是否有效的sql
+      validation-query: SELECT 1 FROM DUAL
+      # 申请连接时执行validationQuery检测连接是否有效（会降低性能）
+      test-on-borrow: false
+      # 归还连接时执行validationQuery检测连接是否有效（会降低性能）
+      test-on-return: false
+      # 建议配置为true，不影响性能，并且保证安全性
+      test-while-idle: true
+      # 是否缓存preparedStatement，Oracle建议开启
+      pool-prepared-statements: true
+      max-pool-prepared-statement-per-connection-size: 20
+      # 合并多个DruidDataSource的监控数据
+      use-global-data-source-stat: true
+      
+      # 监控配置
+      stat-view-servlet:
+        enabled: true
+        url-pattern: /druid/*
+        reset-enable: false
+        login-username: admin
+        login-password: admin123
+      
+      # Web监控
+      web-stat-filter:
+        enabled: true
+        url-pattern: /*
+        exclusions: "*.js,*.gif,*.jpg,*.png,*.css,*.ico,/druid/*"
+      
+      # SQL监控
+      filter:
+        stat:
+          enabled: true
+          log-slow-sql: true
+          slow-sql-millis: 1000  # 慢SQL阈值（毫秒）
+          merge-sql: true
+        
+        # 防火墙配置（可选）
+        wall:
+          enabled: true
+          config:
+            multi-statement-allow: true
+  
+  # ==================== Redis配置 - 分布式缓存 ====================
+  redis:
+    host: localhost
+    port: 6379
+    password: 
+    database: 0
+    timeout: 3000ms
+    
+    lettuce:
+      pool:
+        # 连接池最大连接数（使用负值表示没有限制）
+        max-active: 200
+        # 连接池最大阻塞等待时间（使用负值表示没有限制）
+        max-wait: 3000ms
+        # 连接池中的最大空闲连接
+        max-idle: 50
+        # 连接池中的最小空闲连接
+        min-idle: 10
+      shutdown-timeout: 100ms
+  
+  # ==================== 缓存配置 ====================
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=10000,expireAfterWrite=600s,recordStats
+    cache-names:
+      - ruleCache          # 规则缓存
+      - ruleVersionCache   # 规则版本缓存
+      - ruleSnapshotCache  # 规则快照缓存
+  
+  # ==================== Jackson配置 ====================
+  jackson:
+    time-zone: GMT+8
+    date-format: yyyy-MM-dd HH:mm:ss
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+# ==================== MyBatis配置 ====================
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.example.approval.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: true              # 启用二级缓存
+    lazy-loading-enabled: true       # 延迟加载
+    aggressive-lazy-loading: false
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+
+# ==================== Redisson配置 - 分布式锁 ====================
+redisson:
+  address: redis://localhost:6379
+  password: 
+  database: 1
+  connection-pool-size: 64
+  connection-minimum-idle-size: 10
+  idle-connection-timeout: 10000
+  timeout: 3000
+  retry-attempts: 3
+  retry-interval: 1500
+
+# ==================== 限流配置 - Resilience4j ====================
+resilience4j:
+  ratelimiter:
+    instances:
+      approval-rule-engine:
+        limit-for-period: 1000        # 时间窗口内的请求限制
+        limit-refresh-period: 1s      # 时间窗口
+        timeout-duration: 0           # 超时时间（0表示不等待）
+        register-health-indicator: true
+
+# ==================== 业务配置 ====================
+approval:
+  # 缓存配置
+  cache:
+    enabled: true
+    # 规则缓存过期时间（秒）
+    rule-ttl: 600
+    # 快照缓存过期时间（秒）
+    snapshot-ttl: 1800
+    # 本地缓存最大条数
+    local-cache-max-size: 5000
+    # 是否启用二级缓存（本地+Redis）
+    enable-two-level-cache: true
+  
+  # 性能优化
+  performance:
+    # 是否启用批量查询优化
+    enable-batch-query: true
+    # 批量查询大小
+    batch-size: 100
+    # 是否启用异步处理
+    enable-async: true
+    # 异步线程池大小
+    async-thread-pool-size: 20
+  
+  # 监控配置
+  monitor:
+    # 是否启用性能监控
+    enabled: true
+    # 慢查询阈值（毫秒）
+    slow-query-threshold: 100
+    # 是否记录查询日志
+    log-query: true
+
+# ==================== 日志配置 ====================
+logging:
+  level:
+    root: INFO
+    com.example.approval: DEBUG
+    com.alibaba.druid: INFO
+    org.mybatis: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50} - %msg%n"
+  file:
+    name: logs/approval-rule-engine.log
+    max-size: 100MB
+    max-history: 30
+
+# ==================== 监控端点配置 ====================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,druid
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    tags:
+      application: ${spring.application.name}
