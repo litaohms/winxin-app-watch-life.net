@@ -43,14 +43,26 @@ mysql -u root -p your_database < test_approval_rules.sql
 
 | 文件 | 语言 | 说明 |
 |------|------|------|
-| [ApprovalRuleEngine.java](ApprovalRuleEngine.java) | Java | 通用规则引擎实现（Spring Boot） |
-| [approval_rule_engine.py](approval_rule_engine.py) | Python | 通用规则引擎实现（Python） |
+| [ApprovalRuleEngine.java](ApprovalRuleEngine.java) | Java | 通用规则引擎核心实现 |
+| [approval_rule_engine.py](approval_rule_engine.py) | Python | 通用规则引擎实现（Python版本） |
+| [ApprovalRuleMapper.xml](ApprovalRuleMapper.xml) | MyBatis | 数据访问层Mapper配置 ⭐ 新增 |
+| [ApprovalRuleService.java](ApprovalRuleService.java) | Java | 规则管理Service层 ⭐ 新增 |
+| [ApprovalRuleController.java](ApprovalRuleController.java) | Java | RESTful API控制器 ⭐ 新增 |
+| [RuleTestRequest.java](RuleTestRequest.java) | Java | 规则测试请求VO ⭐ 新增 |
+| [RuleTestResult.java](RuleTestResult.java) | Java | 规则测试结果VO ⭐ 新增 |
+
+### 🎨 前端界面
+
+| 文件 | 框架 | 说明 |
+|------|------|------|
+| [ApprovalRuleConfig.vue](ApprovalRuleConfig.vue) | Vue.js | 可视化配置界面 ⭐ 新增 |
 
 ### 📋 设计文档
 
 | 文档 | 说明 |
 |------|------|
 | [approval_rule_design.md](approval_rule_design.md) | 原始设计文档，包含需求分析和方案对比 |
+| [ENHANCEMENT_GUIDE.md](ENHANCEMENT_GUIDE.md) | **完善功能指南** - 新增功能详细说明 ⭐ 新增 |
 
 ---
 
